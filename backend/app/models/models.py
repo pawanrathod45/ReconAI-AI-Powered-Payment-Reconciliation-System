@@ -38,6 +38,8 @@ class ReconciliationResult(Base):
     status = Column(String, nullable=False)  # MATCHED, TIMING_DIFFERENCE, ROUNDING_DIFFERENCE, DUPLICATE, MISSING_SETTLEMENT, ORPHAN_REFUND, UNMATCHED_SETTLEMENT
     transaction_amount = Column(String, nullable=True)
     settlement_amount = Column(String, nullable=True)
+    transaction_date = Column(Date, nullable=True)
+    settlement_date = Column(Date, nullable=True)
     variance = Column(String, nullable=True)
     explanation = Column(String, nullable=False)
     reconciliation_date = Column(Date, nullable=False)

@@ -1,8 +1,13 @@
 import { useState, useEffect } from 'react'
-import { Play, Filter, Download, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { useOutletContext } from 'react-router-dom'
+import { Play, RefreshCw, AlertCircle, CheckCircle2, Calendar } from 'lucide-react'
 import DataTable from '../components/DataTable'
 import StatusBadge from '../components/StatusBadge'
-import { getReconciliationResults, runReconciliation } from '../services/api'
+import {
+  getReconciliationResults,
+  getMonthlyReconciliation,
+  runReconciliation,
+} from '../services/api'
 
 const TABS = [
   { key: 'ALL', label: 'All Records' },
@@ -23,21 +28,45 @@ function formatINR(val) {
 }
 
 export default function Reconciliation() {
+  const outletCtx = useOutletContext() || {}
   const [results, setResults] = useState([])
+  const [monthly, setMonthly] = useState(null)
   const [activeTab, setActiveTab] = useState('ALL')
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState(false)
-  const [month, setMonth] = useState('10')
-  const [year, setYear] = useState('2026')
+  const [month, setMonth] = useState(() => {
+    if (outletCtx.selectedMonth) {
+      return String(parseInt(outletCtx.selectedMonth.split('-')[1], 10))
+    }
+    return '10'
+  })
+  const [year, setYear] = useState(() => {
+    if (outletCtx.selectedMonth) {
+      return outletCtx.selectedMonth.split('-')[0]
+    }
+    return '2026'
+  })
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
 
-  const fetchResults = async () => {
+  useEffect(() => {
+    if (outletCtx.selectedMonth) {
+      const [y, m] = outletCtx.selectedMonth.split('-')
+      setYear(y)
+      setMonth(String(parseInt(m, 10)))
+    }
+  }, [outletCtx.selectedMonth])
+
+  const fetchData = async (m = month, y = year) => {
     setLoading(true)
     setError(null)
     try {
-      const res = await getReconciliationResults()
-      setResults(Array.isArray(res.data) ? res.data : [])
+      const [resRes, monthRes] = await Promise.all([
+        getReconciliationResults(),
+        getMonthlyReconciliation(parseInt(m, 10), parseInt(y, 10)).catch(() => ({ data: null })),
+      ])
+      setResults(Array.isArray(resRes.data) ? resRes.data : [])
+      setMonthly(monthRes.data)
     } catch (err) {
       setError('Failed to load reconciliation records. Make sure backend is running and data is loaded.')
     } finally {
@@ -46,17 +75,18 @@ export default function Reconciliation() {
   }
 
   useEffect(() => {
-    fetchResults()
-  }, [])
+    fetchData(month, year)
+  }, [month, year])
 
   const handleRunReconciliation = async () => {
     setRunning(true)
     setMessage(null)
     setError(null)
     try {
-      const res = await runReconciliation(parseInt(month), parseInt(year))
+      const tolerance = localStorage.getItem('reconai_tolerance') || '0.01'
+      await runReconciliation(parseInt(month, 10), parseInt(year, 10), tolerance)
       setMessage('Reconciliation completed successfully!')
-      await fetchResults()
+      await fetchData(month, year)
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to run reconciliation.')
     } finally {
@@ -65,8 +95,17 @@ export default function Reconciliation() {
   }
 
   const filteredData = results.filter((item) => {
-    if (activeTab === 'ALL') return true
-    return item.status === activeTab
+    if (activeTab !== 'ALL' && item.status !== activeTab) return false
+    if (outletCtx.globalSearch?.trim()) {
+      const q = outletCtx.globalSearch.toLowerCase()
+      return (
+        (item.transaction_id && item.transaction_id.toLowerCase().includes(q)) ||
+        (item.settlement_id && item.settlement_id.toLowerCase().includes(q)) ||
+        (item.status && item.status.toLowerCase().includes(q)) ||
+        (item.explanation && item.explanation.toLowerCase().includes(q))
+      )
+    }
+    return true
   })
 
   const columns = [
@@ -85,6 +124,24 @@ export default function Reconciliation() {
       render: (row) => (
         <span className="font-mono text-xs text-gray-700">
           {row.settlement_id || <span className="text-gray-400">N/A</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'transaction_date',
+      label: 'Txn Date',
+      render: (row) => (
+        <span className="font-mono text-xs text-gray-600">
+          {row.transaction_date || <span className="text-gray-400">—</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'settlement_date',
+      label: 'Settlement Date',
+      render: (row) => (
+        <span className="font-mono text-xs text-gray-600">
+          {row.settlement_date || <span className="text-gray-400">—</span>}
         </span>
       ),
     },
@@ -135,7 +192,6 @@ export default function Reconciliation() {
     },
   ]
 
-  // Counts for tabs
   const tabCounts = results.reduce((acc, item) => {
     acc[item.status] = (acc[item.status] || 0) + 1
     return acc
@@ -207,45 +263,108 @@ export default function Reconciliation() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 bg-white px-3 pt-2 rounded-t-xl">
-        <nav className="flex space-x-2 overflow-x-auto pb-2 scrollbar-none" aria-label="Tabs">
-          {TABS.map((tab) => {
-            const count = tab.key === 'ALL' ? results.length : (tabCounts[tab.key] || 0)
-            const isActive = activeTab === tab.key
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
-                  isActive
-                    ? 'bg-slate-900 text-white'
-                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
-                    isActive ? 'bg-slate-700 text-white' : 'bg-gray-200 text-gray-700'
+      {/* Monthly Reconciliation Summary */}
+      {monthly && (
+        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <Calendar size={16} className="text-blue-600" />
+              <h2 className="text-sm font-bold text-gray-900">
+                Monthly Reconciliation Close ({monthly.year}-{String(monthly.month).padStart(2, '0')})
+              </h2>
+            </div>
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                monthly.closing_status === 'RECONCILED'
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20'
+                  : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20'
+              }`}
+            >
+              {monthly.closing_status}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <div className="text-[11px] text-gray-500">Opening Balance</div>
+              <div className="text-sm font-bold font-mono text-gray-900 mt-0.5">
+                {formatINR(monthly.opening_balance)}
+              </div>
+            </div>
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <div className="text-[11px] text-gray-500">Total Transactions</div>
+              <div className="text-sm font-bold font-mono text-gray-900 mt-0.5">
+                {formatINR(monthly.total_transactions)}
+              </div>
+            </div>
+            <div className="p-3 bg-gray-50 rounded-lg">
+              <div className="text-[11px] text-gray-500">Total Settlements</div>
+              <div className="text-sm font-bold font-mono text-gray-900 mt-0.5">
+                {formatINR(monthly.total_settlements)}
+              </div>
+            </div>
+            <div className="p-3 bg-amber-50 rounded-lg">
+              <div className="text-[11px] text-amber-700">Next-Month Timing</div>
+              <div className="text-sm font-bold font-mono text-amber-900 mt-0.5">
+                {formatINR(monthly.next_month_settlements)}
+              </div>
+            </div>
+            <div className="p-3 bg-red-50 rounded-lg">
+              <div className="text-[11px] text-red-700">Unresolved Diffs</div>
+              <div className="text-sm font-bold font-mono text-red-900 mt-0.5">
+                {formatINR(monthly.unresolved_differences)}
+              </div>
+            </div>
+            <div className="p-3 bg-emerald-50 rounded-lg">
+              <div className="text-[11px] text-emerald-700">Reconciled Amount</div>
+              <div className="text-sm font-bold font-mono text-emerald-900 mt-0.5">
+                {formatINR(monthly.reconciled_amount)}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs + Results Table */}
+      <div>
+        <div className="border-b border-gray-200 bg-white px-3 pt-2 rounded-t-xl">
+          <nav className="flex space-x-2 overflow-x-auto pb-2 scrollbar-none" aria-label="Tabs">
+            {TABS.map((tab) => {
+              const count = tab.key === 'ALL' ? results.length : (tabCounts[tab.key] || 0)
+              const isActive = activeTab === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'bg-slate-900 text-white'
+                      : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            )
-          })}
-        </nav>
-      </div>
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                      isActive ? 'bg-slate-700 text-white' : 'bg-gray-200 text-gray-700'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+          </nav>
+        </div>
 
-      {/* Results Table */}
-      <div className="bg-white rounded-b-xl shadow-sm border border-gray-100 p-4">
-        <DataTable
-          columns={columns}
-          data={filteredData}
-          loading={loading}
-          emptyMessage="No reconciliation records found in this category. Click 'Run Reconciliation' or generate sample data in Upload page."
-          pageSize={10}
-        />
+        <div className="bg-white rounded-b-xl shadow-sm border border-gray-100 p-4">
+          <DataTable
+            columns={columns}
+            data={filteredData}
+            loading={loading}
+            emptyMessage="No reconciliation records found in this category. Click 'Run Reconciliation' or generate sample data in Upload page."
+            pageSize={10}
+          />
+        </div>
       </div>
     </div>
   )

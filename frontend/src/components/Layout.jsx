@@ -26,6 +26,7 @@ const navItems = [
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState('2026-10')
+  const [globalSearch, setGlobalSearch] = useState('')
   const location = useLocation()
 
   const months = [
@@ -132,6 +133,8 @@ export default function Layout() {
               <input
                 type="text"
                 placeholder="Search..."
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
                 className="pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent w-56"
               />
             </div>
@@ -162,7 +165,7 @@ export default function Layout() {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-          <Outlet />
+          <Outlet context={{ selectedMonth, setSelectedMonth, globalSearch, setGlobalSearch }} />
         </main>
       </div>
     </div>

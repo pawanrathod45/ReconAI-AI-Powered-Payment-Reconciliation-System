@@ -125,7 +125,7 @@ export default function Dashboard() {
     { name: 'Timing Diff', value: summary.timing_differences || 0 },
     { name: 'Rounding Diff', value: summary.rounding_differences || 0 },
     { name: 'Duplicates', value: summary.duplicates || 0 },
-    { name: 'Missing Sett.', value: summary.orphan_refunds || 0 },
+    { name: 'Missing Sett.', value: summary.unmatched_count || 0 },
     { name: 'Orphan Refunds', value: summary.orphan_refunds || 0 },
     { name: 'Unmatched Sett.', value: summary.unmatched_settlements || 0 },
   ].filter((d) => d.value > 0)
@@ -138,15 +138,15 @@ export default function Dashboard() {
     },
   ]
 
-  // Build daily trends from results
+  // Build daily trends from results using actual transaction/settlement dates
   const dailyMap = {}
   results.forEach((r) => {
-    const date = r.reconciliation_date || r.transaction_date
+    const date = r.transaction_date || r.settlement_date || r.reconciliation_date
     if (!date) return
     const d = date.slice(0, 10)
     if (!dailyMap[d]) dailyMap[d] = { date: d, count: 0, amount: 0 }
     dailyMap[d].count++
-    dailyMap[d].amount += parseFloat(r.transaction_amount || 0)
+    dailyMap[d].amount += parseFloat(r.transaction_amount || r.settlement_amount || 0)
   })
   const dailyTrends = Object.values(dailyMap).sort((a, b) => a.date.localeCompare(b.date))
 
@@ -154,9 +154,18 @@ export default function Dashboard() {
     { name: 'Timing', value: summary.timing_differences || 0 },
     { name: 'Rounding', value: summary.rounding_differences || 0 },
     { name: 'Duplicates', value: summary.duplicates || 0 },
+    { name: 'Missing', value: summary.unmatched_count || 0 },
     { name: 'Orphan Ref.', value: summary.orphan_refunds || 0 },
     { name: 'Unmatched Sett.', value: summary.unmatched_settlements || 0 },
   ]
+
+  const totalExceptions =
+    (summary.unmatched_count || 0) +
+    (summary.timing_differences || 0) +
+    (summary.rounding_differences || 0) +
+    (summary.duplicates || 0) +
+    (summary.orphan_refunds || 0) +
+    (summary.unmatched_settlements || 0)
 
   const reconRate = summary.reconciliation_rate ?? 0
   const rateColor = reconRate >= 95 ? 'green' : reconRate >= 80 ? 'amber' : 'red'
@@ -168,7 +177,7 @@ export default function Dashboard() {
         <MetricCard icon={Layers} title="Total Transactions" value={formatNumber(summary.total_transactions)} color="blue" />
         <MetricCard icon={IndianRupee} title="Total Amount" value={formatINR(summary.total_transaction_amount)} color="blue" />
         <MetricCard icon={CheckCircle} title="Matched" value={formatNumber(summary.matched_count)} subtitle={`of ${formatNumber(summary.total_transactions)} transactions`} color="green" />
-        <MetricCard icon={AlertTriangle} title="Exceptions" value={formatNumber(summary.unmatched_count)} color="red" />
+        <MetricCard icon={AlertTriangle} title="Total Exceptions" value={formatNumber(totalExceptions)} subtitle={`${formatNumber(summary.unmatched_count)} missing settlements`} color="red" />
         <MetricCard icon={Percent} title="Reconciliation Rate" value={`${reconRate.toFixed(1)}%`} color={rateColor} />
       </div>
 

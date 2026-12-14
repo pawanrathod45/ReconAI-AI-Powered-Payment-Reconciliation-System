@@ -130,7 +130,11 @@ export default function DataTable({
                 >
                   {columns.map((col) => (
                     <td key={col.key} className="px-4 py-3 whitespace-nowrap text-gray-700">
-                      {renderCell ? renderCell(col.key, row[col.key], row) : row[col.key] ?? '—'}
+                      {col.render
+                        ? col.render(row)
+                        : renderCell
+                        ? renderCell(col.key, row[col.key], row)
+                        : row[col.key] ?? '—'}
                     </td>
                   ))}
                 </tr>

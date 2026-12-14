@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, UploadFile, File, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 import pandas as pd
 from io import StringIO
 
 from ..database import get_db
-from ..models.models import Settlement
+from ..models.models import Settlement, ReconciliationResult
 from ..schemas.schemas import SettlementSchema, UploadResponse
 from ..utils.validators import validate_settlement_csv
 
@@ -22,12 +23,19 @@ async def upload_settlements(file: UploadFile = File(...), db: Session = Depends
         is_valid, errors, cleaned_df = validate_settlement_csv(df)
 
         if not is_valid:
-            return UploadResponse(
-                success=False,
-                message="Validation failed",
-                count=0,
-                errors=errors
+            return JSONResponse(
+                status_code=400,
+                content=UploadResponse(
+                    success=False,
+                    message="Validation failed",
+                    count=0,
+                    errors=errors
+                ).model_dump()
             )
+
+        # Replace active settlement dataset and clear stale reconciliation results
+        db.query(ReconciliationResult).delete()
+        db.query(Settlement).delete()
 
         count = 0
         row_errors = []
@@ -56,11 +64,14 @@ async def upload_settlements(file: UploadFile = File(...), db: Session = Depends
         )
     except Exception as e:
         db.rollback()
-        return UploadResponse(
-            success=False,
-            message=f"Upload failed: {str(e)}",
-            count=0,
-            errors=[str(e)]
+        return JSONResponse(
+            status_code=400,
+            content=UploadResponse(
+                success=False,
+                message=f"Upload failed: {str(e)}",
+                count=0,
+                errors=[str(e)]
+            ).model_dump()
         )
 
 

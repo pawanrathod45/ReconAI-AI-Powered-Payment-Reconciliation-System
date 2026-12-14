@@ -14,10 +14,19 @@ from ..utils.money import parse_money, round_money
 router = APIRouter(prefix="/api/reconciliation", tags=["reconciliation"])
 
 
+def _parse_optional_date(val):
+    if isinstance(val, date):
+        return val
+    if isinstance(val, str) and val:
+        return date.fromisoformat(val)
+    return None
+
+
 @router.post("/run")
 def run_reconciliation(
     month: int = Query(None, ge=1, le=12),
     year: int = Query(None, ge=2000, le=2100),
+    tolerance: str = Query("0.01"),
     db: Session = Depends(get_db)
 ):
     """Run reconciliation on all transactions and settlements in DB."""
@@ -52,17 +61,13 @@ def run_reconciliation(
     )
 
     # Run engine
-    engine = ReconciliationEngine()
+    engine = ReconciliationEngine(tolerance=tolerance)
     result = engine.run(txn_df, stl_df, month=month, year=year)
 
     # Clear old results and store new ones
     db.query(ReconciliationResult).delete()
     for r in result["results"]:
-        rec_date = r.get("reconciliation_date")
-        if isinstance(rec_date, str):
-            rec_date = date.fromisoformat(rec_date)
-        elif rec_date is None:
-            rec_date = date.today()
+        rec_date = _parse_optional_date(r.get("reconciliation_date")) or date.today()
 
         db_result = ReconciliationResult(
             transaction_id=r.get("transaction_id"),
@@ -70,6 +75,8 @@ def run_reconciliation(
             status=r["status"],
             transaction_amount=r.get("transaction_amount"),
             settlement_amount=r.get("settlement_amount"),
+            transaction_date=_parse_optional_date(r.get("transaction_date")),
+            settlement_date=_parse_optional_date(r.get("settlement_date")),
             variance=r.get("variance"),
             explanation=r["explanation"],
             reconciliation_date=rec_date,
@@ -109,10 +116,12 @@ def get_summary(db: Session = Depends(get_db)):
 
     matched = status_counts.get("MATCHED", 0)
     total = len(results)
+    txn_count = db.query(Transaction).count()
+    stl_count = db.query(Settlement).count()
 
     return ReconciliationSummary(
-        total_transactions=sum(1 for r in results if r.transaction_id),
-        total_settlements=sum(1 for r in results if r.settlement_id),
+        total_transactions=txn_count if txn_count else len({r.transaction_id for r in results if r.transaction_id}),
+        total_settlements=stl_count if stl_count else len({r.settlement_id for r in results if r.settlement_id}),
         total_transaction_amount=str(round_money(total_txn)),
         total_settlement_amount=str(round_money(total_stl)),
         matched_count=matched,
@@ -199,7 +208,7 @@ def get_monthly(
             total_stl += parse_money(r.settlement_amount)
         if r.status == "TIMING_DIFFERENCE" and r.settlement_amount:
             next_month_stl += parse_money(r.settlement_amount)
-        if r.status in ("MISSING_SETTLEMENT", "UNMATCHED_SETTLEMENT", "ORPHAN_REFUND"):
+        if r.status in ("MISSING_SETTLEMENT", "UNMATCHED_SETTLEMENT", "ORPHAN_REFUND", "DUPLICATE"):
             if r.variance:
                 unresolved += abs(parse_money(r.variance))
 

@@ -14,11 +14,33 @@ router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 @router.get("/export")
 def export_report(
-    format: str = Query("csv", regex="^(csv|pdf)$"),
-    type: str = Query("full", regex="^(full|exceptions|monthly)$"),
+    format: str = Query("csv", pattern="^(csv|pdf)$"),
+    type: str = Query("full", pattern="^(full|exceptions|monthly|transactions_template|settlements_template)$"),
     db: Session = Depends(get_db)
 ):
     """Export reconciliation report in CSV or PDF format."""
+    if type == "transactions_template":
+        csv_template = (
+            "transaction_id,amount,currency,transaction_date,description,status\n"
+            "TXN1001,5000.00,INR,2026-10-31,Payment for Order #1001,COMPLETED\n"
+        )
+        return StreamingResponse(
+            iter([csv_template]),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=transactions_template.csv"}
+        )
+
+    if type == "settlements_template":
+        csv_template = (
+            "settlement_id,transaction_ref,amount,settlement_date,bank_reference,status\n"
+            "STL-1001,TXN1001,5000.00,2026-11-01,BANK-1001,SETTLED\n"
+        )
+        return StreamingResponse(
+            iter([csv_template]),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=settlements_template.csv"}
+        )
+
     results_db = db.query(ReconciliationResult).all()
 
     # Convert DB models to dicts
@@ -30,6 +52,8 @@ def export_report(
             "status": r.status,
             "transaction_amount": r.transaction_amount,
             "settlement_amount": r.settlement_amount,
+            "transaction_date": str(r.transaction_date) if r.transaction_date else None,
+            "settlement_date": str(r.settlement_date) if r.settlement_date else None,
             "variance": r.variance,
             "explanation": r.explanation,
             "reconciliation_date": str(r.reconciliation_date) if r.reconciliation_date else None,
@@ -53,8 +77,8 @@ def export_report(
         total = len(results)
 
         summary = {
-            "total_transactions": sum(1 for r in results if r["transaction_id"]),
-            "total_settlements": sum(1 for r in results if r["settlement_id"]),
+            "total_transactions": len({r["transaction_id"] for r in results if r["transaction_id"]}),
+            "total_settlements": len({r["settlement_id"] for r in results if r["settlement_id"]}),
             "total_transaction_amount": str(round_money(total_txn)),
             "total_settlement_amount": str(round_money(total_stl)),
             "matched_count": matched,

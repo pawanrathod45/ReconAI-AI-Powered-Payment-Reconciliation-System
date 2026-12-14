@@ -33,6 +33,8 @@ class ReconciliationResultSchema(BaseModel):
     status: str
     transaction_amount: Optional[str] = None
     settlement_amount: Optional[str] = None
+    transaction_date: Optional[date] = None
+    settlement_date: Optional[date] = None
     variance: Optional[str] = None
     explanation: str
     reconciliation_date: Optional[date] = None

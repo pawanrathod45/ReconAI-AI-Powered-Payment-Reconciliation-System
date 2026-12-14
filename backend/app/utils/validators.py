@@ -42,7 +42,7 @@ def validate_transaction_csv(df: pd.DataFrame) -> tuple:
 
     # Check currency if column exists
     if "currency" in df.columns:
-        non_inr = df[df["currency"].str.upper() != "INR"]
+        non_inr = df[df["currency"].astype(str).str.strip().str.upper() != "INR"]
         if not non_inr.empty:
             errors.append(f"Non-INR currencies found. Only INR is supported. Rows: {non_inr.index.tolist()}")
 

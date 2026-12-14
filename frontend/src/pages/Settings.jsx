@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { Sliders, CheckCircle2, ShieldAlert, Info, Database } from 'lucide-react'
 
 export default function Settings() {
-  const [tolerance, setTolerance] = useState('0.01')
+  const [tolerance, setTolerance] = useState(() => localStorage.getItem('reconai_tolerance') || '0.01')
   const [currency] = useState('INR (₹)')
-  const [dateFormat, setDateFormat] = useState('YYYY-MM-DD')
+  const [dateFormat, setDateFormat] = useState(() => localStorage.getItem('reconai_date_format') || 'YYYY-MM-DD')
   const [saved, setSaved] = useState(false)
 
   const handleSave = (e) => {
     e.preventDefault()
+    localStorage.setItem('reconai_tolerance', tolerance)
+    localStorage.setItem('reconai_date_format', dateFormat)
     setSaved(true)
     setTimeout(() => setSaved(false), 3000)
   }

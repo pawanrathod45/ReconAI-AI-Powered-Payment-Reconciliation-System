@@ -28,8 +28,8 @@ export const uploadSettlements = (file) => {
   });
 };
 
-export const runReconciliation = (month = 10, year = 2026) =>
-  api.post(`/api/reconciliation/run?month=${month}&year=${year}`);
+export const runReconciliation = (month = 10, year = 2026, tolerance = '0.01') =>
+  api.post(`/api/reconciliation/run?month=${month}&year=${year}&tolerance=${encodeURIComponent(tolerance)}`);
 
 export const getReconciliationSummary = () => api.get('/api/reconciliation/summary');
 
@@ -43,6 +43,12 @@ export const getMonthlyReconciliation = (month = 10, year = 2026) =>
 
 export const exportReport = (format = 'csv', type = 'full') =>
   api.get(`/api/reports/export?format=${format}&type=${type}`, { responseType: 'blob' });
+
+export const downloadSampleTransactions = () =>
+  api.get('/api/sample-data/download/transactions', { responseType: 'blob' });
+
+export const downloadSampleSettlements = () =>
+  api.get('/api/sample-data/download/settlements', { responseType: 'blob' });
 
 export const getTransactions = (params) => api.get('/api/transactions', { params });
 export const getSettlements = (params) => api.get('/api/settlements', { params });

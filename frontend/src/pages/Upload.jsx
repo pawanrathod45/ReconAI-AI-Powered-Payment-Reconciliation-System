@@ -1,7 +1,26 @@
 import { useState } from 'react'
 import { Database, Download, Loader2 } from 'lucide-react'
 import FileUpload from '../components/FileUpload'
-import { uploadTransactions, uploadSettlements, generateSampleData } from '../services/api'
+import {
+  uploadTransactions,
+  uploadSettlements,
+  generateSampleData,
+  exportReport,
+  downloadSampleTransactions,
+  downloadSampleSettlements,
+} from '../services/api'
+
+function triggerBlobDownload(blobData, filename) {
+  const blob = new Blob([blobData], { type: 'text/csv;charset=utf-8;' })
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.setAttribute('download', filename)
+  document.body.appendChild(link)
+  link.click()
+  link.parentNode.removeChild(link)
+  window.URL.revokeObjectURL(url)
+}
 
 export default function Upload() {
   const [txnUploading, setTxnUploading] = useState(false)
@@ -10,13 +29,26 @@ export default function Upload() {
   const [setResult, setSetResult] = useState(null)
   const [generating, setGenerating] = useState(false)
   const [genResult, setGenResult] = useState(null)
+  const [downloadingKey, setDownloadingKey] = useState(null)
 
   const handleTxnUpload = async (file) => {
     setTxnUploading(true)
     setTxnResult(null)
     try {
       const res = await uploadTransactions(file)
-      setTxnResult({ success: true, message: `Successfully uploaded ${res.data.count} transactions`, errors: [] })
+      if (!res.data.success) {
+        setTxnResult({
+          success: false,
+          message: res.data.message || 'Validation failed',
+          errors: res.data.errors || [],
+        })
+      } else {
+        setTxnResult({
+          success: true,
+          message: `Successfully uploaded ${res.data.count} transactions`,
+          errors: res.data.errors || [],
+        })
+      }
     } catch (err) {
       const data = err.response?.data
       setTxnResult({
@@ -34,7 +66,19 @@ export default function Upload() {
     setSetResult(null)
     try {
       const res = await uploadSettlements(file)
-      setSetResult({ success: true, message: `Successfully uploaded ${res.data.count} settlements`, errors: [] })
+      if (!res.data.success) {
+        setSetResult({
+          success: false,
+          message: res.data.message || 'Validation failed',
+          errors: res.data.errors || [],
+        })
+      } else {
+        setSetResult({
+          success: true,
+          message: `Successfully uploaded ${res.data.count} settlements`,
+          errors: res.data.errors || [],
+        })
+      }
     } catch (err) {
       const data = err.response?.data
       setSetResult({
@@ -54,12 +98,24 @@ export default function Upload() {
       const res = await generateSampleData()
       setGenResult({
         success: true,
-        message: `Generated ${res.data.transaction_count} transactions and ${res.data.settlement_count} settlements`,
+        message: `Generated ${res.data.transaction_count} transactions and ${res.data.settlement_count} settlements and completed reconciliation.`,
       })
     } catch (err) {
       setGenResult({ success: false, message: err.response?.data?.message || 'Generation failed' })
     } finally {
       setGenerating(false)
+    }
+  }
+
+  const handleDownload = async (key, fetcher, filename) => {
+    setDownloadingKey(key)
+    try {
+      const res = await fetcher()
+      triggerBlobDownload(res.data, filename)
+    } catch (err) {
+      setGenResult({ success: false, message: `Failed to download ${filename}` })
+    } finally {
+      setDownloadingKey(null)
     }
   }
 
@@ -94,7 +150,7 @@ export default function Upload() {
           <div>
             <h3 className="text-sm font-semibold text-gray-900">Or Generate Sample Data</h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              Create realistic sample transactions and settlements for testing.
+              Create deterministic sample transactions and settlements (seed 42) covering all 4 mandatory discrepancy types.
             </p>
           </div>
           <button
@@ -118,27 +174,49 @@ export default function Upload() {
         )}
       </div>
 
-      {/* Template download links */}
+      {/* Template & Sample CSV download links */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-        <h3 className="text-sm font-semibold text-gray-900 mb-3">CSV Templates</h3>
+        <h3 className="text-sm font-semibold text-gray-900 mb-1">CSV Templates & Sample Datasets</h3>
         <p className="text-xs text-gray-500 mb-3">
-          Download sample CSV templates to understand the expected format.
+          Download empty CSV schema templates or the full generated sample datasets for testing.
         </p>
         <div className="flex flex-wrap gap-3">
-          <a
-            href="/api/reports/export?format=csv&type=transactions_template"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+          <button
+            type="button"
+            onClick={() => handleDownload('txn_tpl', () => exportReport('csv', 'transactions_template'), 'transactions_template.csv')}
+            disabled={downloadingKey === 'txn_tpl'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-50"
           >
             <Download size={14} />
             Transaction Template
-          </a>
-          <a
-            href="/api/reports/export?format=csv&type=settlements_template"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownload('stl_tpl', () => exportReport('csv', 'settlements_template'), 'settlements_template.csv')}
+            disabled={downloadingKey === 'stl_tpl'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-50"
           >
             <Download size={14} />
             Settlement Template
-          </a>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownload('sample_txn', downloadSampleTransactions, 'sample_transactions.csv')}
+            disabled={downloadingKey === 'sample_txn'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 transition-colors disabled:opacity-50"
+          >
+            <Download size={14} />
+            Sample Transactions CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownload('sample_stl', downloadSampleSettlements, 'sample_settlements.csv')}
+            disabled={downloadingKey === 'sample_stl'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-emerald-700 bg-emerald-50 rounded-lg hover:bg-emerald-100 transition-colors disabled:opacity-50"
+          >
+            <Download size={14} />
+            Sample Settlements CSV
+          </button>
         </div>
       </div>
     </div>

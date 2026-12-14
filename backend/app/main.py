@@ -7,6 +7,7 @@ from .services.sample_data_generator import generate_sample_data
 from .services.reconciliation_engine import ReconciliationEngine
 from .models.models import Transaction, Settlement, ReconciliationResult
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 import pandas as pd
 from io import StringIO
 from datetime import date
@@ -30,8 +31,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Create tables
+# Create tables and ensure new columns exist on legacy SQLite DBs
 Base.metadata.create_all(bind=engine)
+
+
+def ensure_schema_columns():
+    with engine.connect() as conn:
+        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(reconciliation_results)")).fetchall()]
+        if "transaction_date" not in cols:
+            conn.execute(text("ALTER TABLE reconciliation_results ADD COLUMN transaction_date DATE"))
+        if "settlement_date" not in cols:
+            conn.execute(text("ALTER TABLE reconciliation_results ADD COLUMN settlement_date DATE"))
+        conn.commit()
+
+
+ensure_schema_columns()
 
 # Include routers
 app.include_router(transactions.router)
@@ -90,12 +104,26 @@ def seed_sample_data_in_db():
             elif rec_date is None:
                 rec_date = date.today()
 
+            txn_dt = r.get("transaction_date")
+            if isinstance(txn_dt, str) and txn_dt:
+                txn_dt = date.fromisoformat(txn_dt)
+            else:
+                txn_dt = None
+
+            stl_dt = r.get("settlement_date")
+            if isinstance(stl_dt, str) and stl_dt:
+                stl_dt = date.fromisoformat(stl_dt)
+            else:
+                stl_dt = None
+
             db_result = ReconciliationResult(
                 transaction_id=r.get("transaction_id"),
                 settlement_id=r.get("settlement_id"),
                 status=r["status"],
                 transaction_amount=r.get("transaction_amount"),
                 settlement_amount=r.get("settlement_amount"),
+                transaction_date=txn_dt,
+                settlement_date=stl_dt,
                 variance=r.get("variance"),
                 explanation=r["explanation"],
                 reconciliation_date=rec_date,

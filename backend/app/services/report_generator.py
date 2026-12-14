@@ -31,6 +31,7 @@ def generate_csv_report(results: list, report_type: str = "full") -> str:
     
     fieldnames = [
         "transaction_id", "settlement_id", "status",
+        "transaction_date", "settlement_date",
         "transaction_amount", "settlement_amount", "variance",
         "explanation", "reconciliation_date", "month_year"
     ]

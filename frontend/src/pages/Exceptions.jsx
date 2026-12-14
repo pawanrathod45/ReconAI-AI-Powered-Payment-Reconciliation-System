@@ -63,6 +63,24 @@ export default function Exceptions() {
       ),
     },
     {
+      key: 'transaction_date',
+      label: 'Txn Date',
+      render: (row) => (
+        <span className="font-mono text-xs text-gray-600">
+          {row.transaction_date || <span className="text-gray-400">—</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'settlement_date',
+      label: 'Settlement Date',
+      render: (row) => (
+        <span className="font-mono text-xs text-gray-600">
+          {row.settlement_date || <span className="text-gray-400">—</span>}
+        </span>
+      ),
+    },
+    {
       key: 'transaction_amount',
       label: 'Txn Amount',
       render: (row) => (
